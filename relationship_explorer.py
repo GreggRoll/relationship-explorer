@@ -152,9 +152,39 @@ def observation_size(count: int, largest: int, minimum: float, maximum: float) -
     return minimum + (maximum - minimum) * math.log(max(1, count)) / math.log(largest)
 
 
+def network_positions(graph: nx.Graph) -> dict[str, tuple[float, float]]:
+    """Keep selector relationships in the main layout and geohashes in a bottom row."""
+    selectors = [node for node in graph if not is_geohash(node)]
+    selector_graph = graph.subgraph(selectors)
+    # Lay out the selectors independently so geohashes cannot crowd them together.
+    positions = {node: (float(x) * 1.35, float(y)) for node, (x, y) in
+                 nx.spring_layout(selector_graph, seed=42, weight=None, scale=1.6,
+                                  k=1.8 / math.sqrt(max(1, len(selectors))), iterations=150).items()}
+    locations = [node for node in graph if is_geohash(node)]
+    if not locations:
+        return positions
+
+    def location_order(node: str) -> tuple[float, str]:
+        connected_x = [positions[neighbor][0] for neighbor in graph.neighbors(node) if not is_geohash(neighbor)]
+        average = sum(connected_x) / len(connected_x) if connected_x else 0.0
+        return average, node
+
+    locations.sort(key=location_order)
+    selector_x = [positions[node][0] for node in selectors]
+    selector_y = [positions[node][1] for node in selectors]
+    left, right = min(selector_x, default=-1.0), max(selector_x, default=1.0)
+    center = (left + right) / 2
+    row_y = min(selector_y, default=0.65) - 0.65
+    span = max(right - left, 0.40 * (len(locations) - 1))
+    for index, node in enumerate(locations):
+        x = center if len(locations) == 1 else center - span / 2 + span * index / (len(locations) - 1)
+        positions[node] = (x, row_y)
+    return positions
+
+
 def graph_figure(graph: nx.DiGraph, focus: str, *, show_counts: bool = False) -> go.Figure:
     undirected = graph.to_undirected()
-    positions = nx.spring_layout(undirected, seed=42, weight=None)
+    positions = network_positions(undirected)
     figure = go.Figure()
     edges = relationship_edges(graph, focus)
     largest_edge = max((edge["times_seen"] for edge in edges), default=1)
@@ -233,7 +263,7 @@ def graph_figure(graph: nx.DiGraph, focus: str, *, show_counts: bool = False) ->
             x=[positions[node][0] for node in nodes], y=[positions[node][1] for node in nodes],
             mode="markers+text" if len(graph) <= 60 else "markers", name=kind,
             text=[label if len(label) <= 12 else f"{label[:5]}…{label[-5:]}" for label in labels],
-            textposition="bottom center", textfont=dict(size=11),
+            textposition="bottom center", textfont=dict(size=12),
             customdata=[[node] for node in nodes],
             hovertext=[f"{escape(display_name(node))}<br>{undirected.degree(node)} connections"
                        f"<br>{node_counts[node]:,} observations" for node in nodes],
@@ -244,7 +274,7 @@ def graph_figure(graph: nx.DiGraph, focus: str, *, show_counts: bool = False) ->
             unselected=dict(marker=dict(opacity=1)),
         ))
 
-    figure.update_layout(height=590, margin=dict(l=12, r=12, t=12, b=12), clickmode="event+select",
+    figure.update_layout(height=780, margin=dict(l=18, r=18, t=16, b=20), clickmode="event+select",
                          dragmode="pan", hovermode="closest", showlegend=True,
                          legend=dict(orientation="h", yanchor="bottom", y=1, x=0),
                          xaxis=dict(visible=False, fixedrange=False, showgrid=False),
@@ -442,7 +472,7 @@ def render_relationship_explorer(data: pd.DataFrame, *, nearest_location_lookup:
                                     (len(available), len(visible), int(visible["times seen"].sum()), len(hidden))):
         column.metric(label, f"{value:,}")
 
-    graph_column, detail_column = st.columns([3, 2], gap="large")
+    graph_column, detail_column = st.columns([2, 1], gap="large")
     with graph_column:
         st.subheader("Relationship network")
         st.caption("Click a node to inspect it. Blue flows away from the selected selector, red flows toward it, "

@@ -35,6 +35,7 @@ Input columns are `TO`, `FROM`, `Method`, `first seen`, `last seen`, and `times 
 ## How the graph works
 
 - Each selector or geohash is a node. Click a node or choose the selector from the dropdown to inspect its observations and relationships.
+- Non-location selectors use a spacious force-directed layout. Geohash nodes sit on a dedicated row below them, ordered by the average horizontal position of their connected selectors to reduce crossing lines.
 - Blue edges indicate outgoing `FROM → TO` relationships, red indicates incoming, and purple indicates observations in both directions. The selected node is the reference for its connections. Beyond the selected node, the endpoint nearest it is the direction reference. Arrowheads show the actual direction.
 - Thicker edges represent more total observations between a pair of selectors, and larger nodes represent more observations across their connected relationships. Sizes use a logarithmic scale relative to the largest currently visible count. Hover over an edge to see its total and per-direction counts, or enable edge count labels.
 - Hide a node through the detail panel or the hidden-selector control. Remove it from that control to restore its relationships. Hidden selections are retained in the current Streamlit session.
